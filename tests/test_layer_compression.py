@@ -16,7 +16,7 @@ import tarfile
 
 import pytest
 
-from workflow_runner import CACHE_REF, OLD_CACHE_REF, ROOT, fake_bin, run_step
+from workflow_runner import ROOT, fake_bin, run_step
 
 BASE_COMMIT = "cc76879"
 JOB = "build-and-push"
@@ -54,12 +54,11 @@ TEMPLATE_ENV = {
     "IMAGE_NAME": "supervisely/my-app", "IMAGE_NAME_SAFE": "my-app",
     "TAG_VERSION": "6.74.34", "TAG_REF_NAME": "6.74.34",
     "DOCKERFILE_DIR": "docker/hardened", "DOCKERFILE_NAME": "Dockerfile.tmpl",
-    "REQUIREMENTS_FILE": "dev_requirements.txt", "BUILD_SECRET_OPT": "", "BUILD_CACHE_REF": CACHE_REF,
+    "REQUIREMENTS_FILE": "dev_requirements.txt", "BUILD_SECRET_OPT": "",
 }
 
 CASES = (
-    [(BUILD_IMAGE, step, BUILD_IMAGE_INPUTS, {"IMAGE_NAME": "supervisely/my-app", "BUILD_CACHE_REF": CACHE_REF})
-     for step in BUILD_IMAGE_STEPS]
+    [(BUILD_IMAGE, step, BUILD_IMAGE_INPUTS, {"IMAGE_NAME": "supervisely/my-app"}) for step in BUILD_IMAGE_STEPS]
     + [(TEMPLATE, step, TEMPLATE_INPUTS, TEMPLATE_ENV) for step in TEMPLATE_STEPS]
 )
 
@@ -97,7 +96,7 @@ def run(work, wf, step, inputs, env, secrets=None, workflow_root=ROOT):
             return proc.returncode, ""
         env.update(exported)
     proc, _ = run_step(wf, JOB, step, work, inputs=inputs, env=env, **common)
-    argv = log.read_text().replace(str(work), "<WS>").replace(OLD_CACHE_REF, CACHE_REF) if log.exists() else ""
+    argv = log.read_text().replace(str(work), "<WS>") if log.exists() else ""
     return proc.returncode, argv
 
 

@@ -78,6 +78,11 @@ on:
         required: false
         type: boolean
         default: true
+      private_cache:
+        description: "Keep the build cache in the private repository supervisely/buildcache-<image> instead of the image's :buildcache tag (for images served to customers through docker.enterprise.supervisely.com)"
+        required: false
+        type: boolean
+        default: false
       compression:
         description: "Layer compression of the pushed image: gzip (default) or zstd (smaller download, faster unpack; pulling it needs Docker 23+ / containerd 1.5+)"
         required: false
@@ -375,21 +380,18 @@ jobs:
             echo "BUILD_SECRET_FILE=$BUILD_SECRET_FILE"
           } >> "$GITHUB_ENV"
 
-      - name: Prepare build cache repository
-        if: ${{ env.TAG_EXISTS != 'true' && inputs.build_cache }}
+      - name: Prepare private build cache repository
+        if: ${{ env.TAG_EXISTS != 'true' && inputs.build_cache && inputs.private_cache }}
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
-          # The cache (mode=max: every stage's layers, sources included) lives in its own private
-          # repository, never in a tag of the image: docker.enterprise.supervisely.com serves some
-          # app images to customers with all their tags. No private repository, no cache.
+          # A mode=max cache holds every stage's layers, sources included, and
+          # docker.enterprise.supervisely.com serves some images to customers with all their tags:
+          # their cache goes to a private repository the registry does not serve.
           CACHE_REPO="buildcache-${IMAGE_NAME_SAFE}"
-          if python3 workflow/scripts/ensure_private_repo.py "$CACHE_REPO"; then
-            echo "BUILD_CACHE_REF=docker.io/supervisely/${CACHE_REPO}:cache" >> "$GITHUB_ENV"
-          else
-            echo "::warning::docker.io/supervisely/${CACHE_REPO} is not a private repository; building without the registry cache"
-          fi
+          python3 workflow/scripts/ensure_private_repo.py "$CACHE_REPO"
+          echo "BUILD_CACHE_REF=docker.io/supervisely/${CACHE_REPO}:cache" >> "$GITHUB_ENV"
 
       - name: Build image archive for checks
         if: ${{ env.TAG_EXISTS != 'true' && inputs.cve_checks }}
@@ -405,9 +407,10 @@ jobs:
           fi
 
           CACHE_OPTS=()
-          if [ -n "${BUILD_CACHE_REF:-}" ]; then
-            CACHE_OPTS+=(--export-cache "type=registry,ref=${BUILD_CACHE_REF},mode=max")
-            CACHE_OPTS+=(--import-cache "type=registry,ref=${BUILD_CACHE_REF}")
+          if [ "$IN_BUILD_CACHE" = "true" ]; then
+            CACHE_REF="${BUILD_CACHE_REF:-docker.io/${IMAGE_NAME}:buildcache}"
+            CACHE_OPTS+=(--export-cache "type=registry,ref=${CACHE_REF},mode=max")
+            CACHE_OPTS+=(--import-cache "type=registry,ref=${CACHE_REF}")
           fi
 
           DOCKER_TARGET_OPT=""
@@ -477,9 +480,10 @@ jobs:
           fi
 
           CACHE_OPTS=()
-          if [ -n "${BUILD_CACHE_REF:-}" ]; then
-            CACHE_OPTS+=(--export-cache "type=registry,ref=${BUILD_CACHE_REF},mode=max")
-            CACHE_OPTS+=(--import-cache "type=registry,ref=${BUILD_CACHE_REF}")
+          if [ "$IN_BUILD_CACHE" = "true" ]; then
+            CACHE_REF="${BUILD_CACHE_REF:-docker.io/${IMAGE_NAME}:buildcache}"
+            CACHE_OPTS+=(--export-cache "type=registry,ref=${CACHE_REF},mode=max")
+            CACHE_OPTS+=(--import-cache "type=registry,ref=${CACHE_REF}")
           fi
 
           DOCKER_TARGET_OPT=""
@@ -517,8 +521,9 @@ jobs:
           fi
 
           CACHE_OPTS=()
-          if [ -n "${BUILD_CACHE_REF:-}" ]; then
-            CACHE_OPTS+=(--import-cache "type=registry,ref=${BUILD_CACHE_REF}")
+          if [ "$IN_BUILD_CACHE" = "true" ]; then
+            CACHE_REF="${BUILD_CACHE_REF:-docker.io/${IMAGE_NAME}:buildcache}"
+            CACHE_OPTS+=(--import-cache "type=registry,ref=${CACHE_REF}")
           fi
 
           DOCKER_TARGET_OPT=""
