@@ -136,24 +136,47 @@ jobs:
             echo "Supervisely SDK version: $SDK_VERSION"
           fi
 
+      - name: Prepare build cache repository
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          # The cache (mode=max: every stage's layers, sources included) lives in its own private
+          # repository, never in a tag of the image: docker.enterprise.supervisely.com serves some
+          # app images to customers with all their tags. No private repository, no cache.
+          CACHE_REPO="buildcache-${IMAGE_NAME#*/}"
+          if python3 workflow/scripts/ensure_private_repo.py "$CACHE_REPO"; then
+            echo "BUILD_CACHE_REF=docker.io/supervisely/${CACHE_REPO}:cache" >> "$GITHUB_ENV"
+          else
+            echo "::warning::docker.io/supervisely/${CACHE_REPO} is not a private repository; building without the registry cache"
+          fi
+
       - name: Build Docker Image ${{ env.IMAGE_NAME }}:${{ inputs.tag_version }}
         run: |
+          CACHE_OPTS=()
+          if [ -n "${BUILD_CACHE_REF:-}" ]; then
+            CACHE_OPTS+=(--export-cache "type=registry,ref=${BUILD_CACHE_REF},mode=max")
+            CACHE_OPTS+=(--import-cache "type=registry,ref=${BUILD_CACHE_REF}")
+          fi
           buildctl build \
             --frontend dockerfile.v0 \
             --local "context=${GITHUB_WORKSPACE}" \
             --local "dockerfile=$(dirname "$IN_DOCKERFILE_PATH")" \
             --opt "filename=$(basename "$IN_DOCKERFILE_PATH")" \
             --output "type=image,name=docker.io/${IMAGE_NAME}:${IN_TAG_VERSION},push=true${OUTPUT_COMPRESSION:-}" \
-            --export-cache "type=registry,ref=docker.io/${IMAGE_NAME}:buildcache,mode=max" \
-            --import-cache "type=registry,ref=docker.io/${IMAGE_NAME}:buildcache"
+            "${CACHE_OPTS[@]}"
 
       - name: Build Docker Image ${{ env.IMAGE_NAME }}:latest
         if: inputs.latest_tag
         run: |
+          CACHE_OPTS=()
+          if [ -n "${BUILD_CACHE_REF:-}" ]; then
+            CACHE_OPTS+=(--import-cache "type=registry,ref=${BUILD_CACHE_REF}")
+          fi
           buildctl build \
             --frontend dockerfile.v0 \
             --local "context=${GITHUB_WORKSPACE}" \
             --local "dockerfile=$(dirname "$IN_DOCKERFILE_PATH")" \
             --opt "filename=$(basename "$IN_DOCKERFILE_PATH")" \
             --output "type=image,name=docker.io/${IMAGE_NAME}:latest,push=true${OUTPUT_COMPRESSION:-}" \
-            --import-cache "type=registry,ref=docker.io/${IMAGE_NAME}:buildcache"
+            "${CACHE_OPTS[@]}"

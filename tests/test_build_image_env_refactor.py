@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from workflow_runner import ROOT, fake_bin, run_step
+from workflow_runner import CACHE_REF, OLD_CACHE_REF, ROOT, fake_bin, run_step
 
 WF = "build_image.yml"
 BASE_COMMIT = "09ca757"
@@ -49,11 +49,11 @@ def run_variant(tmp_path, workflow_root, step, inputs):
     fake_bin(bin_dir, "buildctl", f'{{ printf "%s\\n" "$@"; echo ---; }} >> {log}\n')
     proc, exported = run_step(
         WF, "build-and-push", step, work, inputs=inputs,
-        env={"IMAGE_NAME": "supervisely/my-app"},
+        env={"IMAGE_NAME": "supervisely/my-app", "BUILD_CACHE_REF": CACHE_REF},
         github={"repository": "supervisely-ecosystem/my-app"},
         fake_bin_dir=bin_dir, workflow_root=workflow_root,
     )
-    argv = log.read_text().replace(str(work), "<WS>") if log.exists() else ""
+    argv = log.read_text().replace(str(work), "<WS>").replace(OLD_CACHE_REF, CACHE_REF) if log.exists() else ""
     dockerfile = (work / "docker" / "Dockerfile").read_text().strip().splitlines()
     outputs = (work / "_github_output").read_text()
     return proc.returncode, proc.stdout, exported, argv, dockerfile, outputs

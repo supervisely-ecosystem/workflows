@@ -375,6 +375,22 @@ jobs:
             echo "BUILD_SECRET_FILE=$BUILD_SECRET_FILE"
           } >> "$GITHUB_ENV"
 
+      - name: Prepare build cache repository
+        if: ${{ env.TAG_EXISTS != 'true' && inputs.build_cache }}
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          # The cache (mode=max: every stage's layers, sources included) lives in its own private
+          # repository, never in a tag of the image: docker.enterprise.supervisely.com serves some
+          # app images to customers with all their tags. No private repository, no cache.
+          CACHE_REPO="buildcache-${IMAGE_NAME_SAFE}"
+          if python3 workflow/scripts/ensure_private_repo.py "$CACHE_REPO"; then
+            echo "BUILD_CACHE_REF=docker.io/supervisely/${CACHE_REPO}:cache" >> "$GITHUB_ENV"
+          else
+            echo "::warning::docker.io/supervisely/${CACHE_REPO} is not a private repository; building without the registry cache"
+          fi
+
       - name: Build image archive for checks
         if: ${{ env.TAG_EXISTS != 'true' && inputs.cve_checks }}
         run: |
@@ -389,9 +405,9 @@ jobs:
           fi
 
           CACHE_OPTS=()
-          if [ "$IN_BUILD_CACHE" = "true" ]; then
-            CACHE_OPTS+=(--export-cache "type=registry,ref=docker.io/${IMAGE_NAME}:buildcache,mode=max")
-            CACHE_OPTS+=(--import-cache "type=registry,ref=docker.io/${IMAGE_NAME}:buildcache")
+          if [ -n "${BUILD_CACHE_REF:-}" ]; then
+            CACHE_OPTS+=(--export-cache "type=registry,ref=${BUILD_CACHE_REF},mode=max")
+            CACHE_OPTS+=(--import-cache "type=registry,ref=${BUILD_CACHE_REF}")
           fi
 
           DOCKER_TARGET_OPT=""
@@ -461,9 +477,9 @@ jobs:
           fi
 
           CACHE_OPTS=()
-          if [ "$IN_BUILD_CACHE" = "true" ]; then
-            CACHE_OPTS+=(--export-cache "type=registry,ref=docker.io/${IMAGE_NAME}:buildcache,mode=max")
-            CACHE_OPTS+=(--import-cache "type=registry,ref=docker.io/${IMAGE_NAME}:buildcache")
+          if [ -n "${BUILD_CACHE_REF:-}" ]; then
+            CACHE_OPTS+=(--export-cache "type=registry,ref=${BUILD_CACHE_REF},mode=max")
+            CACHE_OPTS+=(--import-cache "type=registry,ref=${BUILD_CACHE_REF}")
           fi
 
           DOCKER_TARGET_OPT=""
@@ -501,8 +517,8 @@ jobs:
           fi
 
           CACHE_OPTS=()
-          if [ "$IN_BUILD_CACHE" = "true" ]; then
-            CACHE_OPTS+=(--import-cache "type=registry,ref=docker.io/${IMAGE_NAME}:buildcache")
+          if [ -n "${BUILD_CACHE_REF:-}" ]; then
+            CACHE_OPTS+=(--import-cache "type=registry,ref=${BUILD_CACHE_REF}")
           fi
 
           DOCKER_TARGET_OPT=""
