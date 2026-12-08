@@ -1,7 +1,8 @@
-"""The registry build cache goes to a private `supervisely/buildcache-<image>` repository.
+"""`private_cache` of build_image_from_template.yml: the registry build cache goes to a private
+`supervisely/buildcache-<image>` repository instead of the image's :buildcache tag.
 
-docker.enterprise.supervisely.com serves some app images to customers with every tag, so the
-cache (all stages' layers) must never be a tag of the image, and Docker Hub must never create its
+docker.enterprise.supervisely.com serves some app images to customers with every tag, so their
+cache (all stages' layers) must not be a tag of the image, and Docker Hub must never create its
 repository on a push (public by default for the organization).
 """
 
@@ -12,10 +13,17 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from workflow_runner import CACHE_REF, ROOT, fake_bin, run_step
+from workflow_runner import ROOT, fake_bin, run_step
 
-STEP = "Prepare build cache repository"
+WF = "build_image_from_template.yml"
+STEP = "Prepare private build cache repository"
 JOB = "build-and-push"
+PRIVATE_REF = "docker.io/supervisely/buildcache-my-app:cache"
+ENV = {
+    "IMAGE_NAME": "supervisely/my-app", "IMAGE_NAME_SAFE": "my-app", "TAG_VERSION": "6.74.34",
+    "TAG_REF_NAME": "6.74.34", "DOCKERFILE_DIR": "docker", "DOCKERFILE_NAME": "Dockerfile",
+    "REQUIREMENTS_FILE": "dev_requirements.txt", "BUILD_SECRET_OPT": "",
+}
 
 
 def load_script():
@@ -137,22 +145,28 @@ def test_bad_names_are_refused_before_any_request(script, monkeypatch, name):
     assert hub.logins == []
 
 
-WORKFLOWS = [
-    ("build_image.yml", {"IMAGE_NAME": "supervisely/my-app"}),
-    ("build_image_from_template.yml", {"IMAGE_NAME": "supervisely/my-app", "IMAGE_NAME_SAFE": "my-app"}),
-]
-
-
-@pytest.mark.parametrize("wf,env", WORKFLOWS, ids=[w for w, _ in WORKFLOWS])
 @pytest.mark.parametrize("private", [True, False], ids=["private", "not-private"])
-def test_step_exports_the_cache_only_for_a_private_repository(tmp_path, wf, env, private):
+def test_step_exports_the_cache_only_for_a_private_repository(tmp_path, private):
     log = tmp_path / "_argv"
     bin_dir = tmp_path / "_bin"
     fake_bin(bin_dir, "python3", f'printf "%s\\n" "$@" > {log}\nexit {0 if private else 1}\n')
-    proc, exported = run_step(wf, JOB, STEP, tmp_path, env=env, fake_bin_dir=bin_dir,
+    proc, exported = run_step(WF, JOB, STEP, tmp_path, env=ENV, fake_bin_dir=bin_dir,
                               secrets={"DOCKERHUB_USERNAME": "u", "DOCKERHUB_TOKEN": "t0k"})
-    assert proc.returncode == 0
     assert log.read_text().split() == ["workflow/scripts/ensure_private_repo.py", "buildcache-my-app"]
-    assert exported == ({"BUILD_CACHE_REF": CACHE_REF} if private else {})
-    assert private or "building without the registry cache" in proc.stdout
+    # no private repository: the build fails rather than push the cache anywhere else
+    assert (proc.returncode, exported) == ((0, {"BUILD_CACHE_REF": PRIVATE_REF}) if private else (1, {}))
 
+
+@pytest.mark.parametrize("cache_ref,expected", [(None, "docker.io/supervisely/my-app:buildcache"), (PRIVATE_REF, PRIVATE_REF)],
+                         ids=["default", "private"])
+def test_push_uses_the_private_cache_when_prepared(tmp_path, cache_ref, expected):
+    log = tmp_path / "_argv"
+    bin_dir = tmp_path / "_bin"
+    fake_bin(bin_dir, "buildctl", f'printf "%s\\n" "$@" >> {log}\n')
+    env = dict(ENV, **({"BUILD_CACHE_REF": cache_ref} if cache_ref else {}))
+    proc, _ = run_step(WF, JOB, "Build and push Docker Image ${{ env.IMAGE_NAME }}:${{ env.TAG_VERSION }}", tmp_path,
+                       inputs={"build_cache": True}, env=env, fake_bin_dir=bin_dir)
+    assert proc.returncode == 0
+    argv = log.read_text().split("\n")
+    assert argv[argv.index("--export-cache") + 1] == f"type=registry,ref={expected},mode=max"
+    assert argv[argv.index("--import-cache") + 1] == f"type=registry,ref={expected}"

@@ -1,7 +1,8 @@
 """Make sure a Docker Hub repository of the `supervisely` namespace exists and is private.
 
-The build cache goes to `supervisely/buildcache-<image>`, not to a tag of the image itself:
-docker.enterprise.supervisely.com serves some app images to customers with every tag they
+With `private_cache`, build_image_from_template.yml puts the build cache in
+`supervisely/buildcache-<image>`, not in a tag of the image itself: docker.enterprise.supervisely.com
+serves some app images to customers with every tag they
 have, and a cache exported with mode=max holds the layers of every build stage. Docker Hub
 creates a repository on its first push with the organization's default visibility, which is
 public for `supervisely`, so the push must never be what creates it: a missing repository is
