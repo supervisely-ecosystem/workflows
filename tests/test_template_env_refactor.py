@@ -10,7 +10,7 @@ import subprocess
 
 import pytest
 
-from workflow_runner import ROOT, fake_bin, run_step
+from workflow_runner import CACHE_REF, OLD_CACHE_REF, ROOT, fake_bin, run_step
 
 WF = "build_image_from_template.yml"
 JOB = "build-and-push"
@@ -84,6 +84,8 @@ def run_variant(tmp_path, workflow_root, step, inputs, secrets):
         "DOCKERFILE_DIR": "docker/hardened", "DOCKERFILE_NAME": "Dockerfile.tmpl",
         "REQUIREMENTS_FILE": "dev_requirements.txt", "BUILD_SECRET_OPT": "",
     }
+    if inputs["build_cache"]:
+        env["BUILD_CACHE_REF"] = CACHE_REF
     if inputs["runtime_base_image"]:
         env["RUNTIME_BASE_IMAGE"] = inputs["runtime_base_image"]
     proc, exported = run_step(
@@ -91,7 +93,7 @@ def run_variant(tmp_path, workflow_root, step, inputs, secrets):
         github={"repository": "supervisely-ecosystem/My-App"},
         fake_bin_dir=bin_dir, workflow_root=workflow_root,
     )
-    argv = log.read_text().replace(str(work), "<WS>") if log.exists() else ""
+    argv = log.read_text().replace(str(work), "<WS>").replace(OLD_CACHE_REF, CACHE_REF) if log.exists() else ""
     return proc.returncode, proc.stdout.replace(str(work), "<WS>"), exported, argv
 
 

@@ -17,6 +17,11 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPR = re.compile(r"\$\{\{\s*(.*?)\s*\}\}")
+# Where the build cache of supervisely/my-app went before and goes now (the "Prepare build cache
+# repository" step exports BUILD_CACHE_REF). Tests comparing against an older commit map the old
+# reference to the new one: the cache's location is the only intended difference.
+OLD_CACHE_REF = "docker.io/supervisely/my-app:buildcache"
+CACHE_REF = "docker.io/supervisely/buildcache-my-app:cache"
 
 
 def load_workflow(name, root=ROOT):
