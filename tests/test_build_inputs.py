@@ -73,6 +73,8 @@ def test_scans_neither_read_nor_write_the_checkout(tmp_path):
     (work / "workflow" / "scripts" / "get_image_packages.py").write_text(
         "import sys; open(sys.argv[-1], 'w').write('six==1.16.0')"
     )
+    # the real gate: it reads only the report it is given
+    (work / "workflow" / "scripts" / "check_pip_audit.py").write_text((ROOT / "scripts" / "check_pip_audit.py").read_text())
     log = tmp_path / "folders"
     for tool in ("buildctl", "syft", "pip-audit", "dockle"):
         fake_bin(tmp_path / "bin", tool, f'echo "{tool} $PWD" >> {log}; echo "[]"\n')
