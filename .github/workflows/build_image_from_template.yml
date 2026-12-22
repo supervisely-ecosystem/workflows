@@ -445,11 +445,21 @@ jobs:
             --output-requirements audit_logs/image_python_requirements.txt
 
           if [ -s audit_logs/image_python_requirements.txt ]; then
+            # Exit 1 only means vulnerabilities were found; check_pip_audit.py decides
+            # which of them block, the same way the SDK's hardened base image does.
+            set +e
             python3 -m pip_audit \
               -r audit_logs/image_python_requirements.txt \
               --no-deps \
               --disable-pip \
               --format json > audit_logs/pip_audit.json
+            PIP_AUDIT_EXIT=$?
+            set -e
+            if [ "$PIP_AUDIT_EXIT" -ne 0 ] && [ "$PIP_AUDIT_EXIT" -ne 1 ]; then
+              echo "pip-audit failed with unexpected exit code ${PIP_AUDIT_EXIT}."
+              exit "$PIP_AUDIT_EXIT"
+            fi
+            python3 workflow/scripts/check_pip_audit.py --report audit_logs/pip_audit.json
           else
             echo "[]" > audit_logs/pip_audit.json
           fi
