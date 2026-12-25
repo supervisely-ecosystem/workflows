@@ -59,6 +59,11 @@ def main():
             print(f"FRAMEWORK={framework_name}")
             print(f"MODELS_PATH={models_path}")
 
+        if len(f"{framework_name}{models_path}".splitlines()) != 1:
+            raise ValueError("The framework name and the models path must be one line each")
+        if not Path(models_path).resolve().is_relative_to(Path.cwd().resolve()):
+            raise ValueError(f"The models path '{models_path}' is outside the repository")
+
         # Always set GitHub environment variables for next steps
         github_env = os.environ.get("GITHUB_ENV")
         if github_env:

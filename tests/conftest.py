@@ -6,7 +6,6 @@ the tests still mock every function that would do I/O), and GitHub / HTTP calls
 are patched in each test.
 """
 
-import contextlib
 import json
 import os
 import subprocess
@@ -24,7 +23,6 @@ if str(ROOT) not in sys.path:
 def _install_supervisely_stub():
     try:
         import supervisely.cli.release.release  # noqa: F401
-        import supervisely.io.fs  # noqa: F401
         import supervisely.api.api  # noqa: F401
         import supervisely.api.module_api  # noqa: F401
 
@@ -40,16 +38,6 @@ def _install_supervisely_stub():
     def not_mocked(*args, **kwargs):
         raise AssertionError("SDK network helper called without a mock")
 
-    @contextlib.contextmanager
-    def cd(new_path=None, add_to_path=False):
-        old = os.getcwd()
-        if new_path is not None:
-            os.chdir(new_path)
-        try:
-            yield
-        finally:
-            os.chdir(old)
-
     def get_appKey(repo, sub_app_path, repo_url):
         return f"key:{repo_url}:{sub_app_path}"
 
@@ -57,20 +45,11 @@ def _install_supervisely_stub():
     module("supervisely.cli")
     module("supervisely.cli.release")
     rel = module("supervisely.cli.release.release")
-    rel.cd = cd
     rel.delete_directory = lambda path: None
     rel.get_app_from_instance = not_mocked
     rel.get_appKey = get_appKey
     rel.get_created_at = lambda repo, tag: None
     rel.upload_archive = not_mocked
-
-    module("supervisely.io")
-    fs = module("supervisely.io.fs")
-    fs.dir_exists = os.path.isdir
-    fs.list_files_recursively = lambda d, *a, **k: [
-        os.path.join(r, f) for r, _, files in os.walk(d) for f in files
-    ]
-    fs.remove_dir = lambda d: None
 
     module("supervisely.api")
     api_mod = module("supervisely.api.api")

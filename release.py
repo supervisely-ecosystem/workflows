@@ -15,14 +15,12 @@ import git
 import requests
 from github import Auth, ContentFile, Github, GithubException, GitRelease
 from supervisely.cli.release.release import (
-    cd,
     delete_directory,
     get_app_from_instance,
     get_appKey,
     get_created_at,
     upload_archive,
 )
-from supervisely.io.fs import dir_exists, list_files_recursively, remove_dir
 
 
 class ReleaseType:
@@ -57,13 +55,21 @@ def gh_release_is_published(release: GitRelease.GitRelease):
     return not (release.prerelease or release.draft)
 
 
+def repository_file(path) -> Path:
+    """The path, once it is clear that the file belongs to the repository, links included."""
+    root = Path(os.getcwd()).resolve()
+    if not Path(path).resolve().is_relative_to(root):
+        raise ValueError(f"'{path}' is outside the repository.")
+    return Path(path)
+
+
 def get_config(app_path):
     if app_path == "root":
         app_path = None
     if app_path == "":
         app_path = None
     app_path = Path(os.getcwd()) if app_path is None else Path(app_path)
-    with open(app_path.joinpath("config.json"), "r") as f:
+    with open(repository_file(app_path.joinpath("config.json")), "r") as f:
         config = json.load(f)
     return config
 
@@ -74,8 +80,9 @@ def get_readme(app_path):
     if app_path == "":
         app_path = None
     app_path = Path(os.getcwd()) if app_path is None else Path(app_path)
+    readme_path = repository_file(app_path.joinpath("README.md"))
     try:
-        with open(app_path.joinpath("README.md"), "r", encoding="utf_8") as f:
+        with open(readme_path, "r", encoding="utf_8") as f:
             readme = f.read()
         return readme
     except:
@@ -86,7 +93,7 @@ def get_modal_template(config):
     modal_template = ""
     if "modal_template" in config:
         if config["modal_template"] != "":
-            modal_template_path = Path(config["modal_template"])
+            modal_template_path = repository_file(config["modal_template"])
             if not modal_template_path.exists() or not modal_template_path.is_file():
                 raise FileNotFoundError(f"FileNotFoundError: {modal_template_path}")
             with open(modal_template_path, "r") as f:
@@ -173,21 +180,13 @@ def archive_application(repo: git.Repo, config, slug, archive_only_config=False)
     app_folder_name = re.sub(r"[ \/]", "-", app_folder_name)
     app_folder_name = re.sub(r"[\"'`,\[\]\(\)]", "", app_folder_name)
     working_dir_path = Path(repo.working_dir).absolute()
-    should_remove_dir = None
     if config.get("type", "app") == "client_side_app":
-        gui_folder_path = config["gui_folder_path"]
-        gui_folder_path = working_dir_path / gui_folder_path
-        if not dir_exists(gui_folder_path):
-            should_remove_dir = gui_folder_path
-            # if gui folder is empty, need to render it
-            with cd(str(working_dir_path), add_to_path=True):
-                exec(open("sly_sdk/render.py", "r").read(), {"__name__": "__main__"})
-                file_paths.extend(
-                    [
-                        Path(p).absolute()
-                        for p in list_files_recursively(str(gui_folder_path))
-                    ]
-                )
+        gui_folder = config["gui_folder_path"]
+        if not (working_dir_path / gui_folder).is_dir():
+            raise FileNotFoundError(
+                f"The GUI folder '{gui_folder}' is not in the repository. Render it "
+                "(python sly_sdk/render.py) and commit it before the release."
+            )
         archive_path = archive_folder + "/archive.tar"
         write_mode = "w"
     else:
@@ -202,9 +201,6 @@ def archive_application(repo: git.Repo, config, slug, archive_only_config=False)
                     path.absolute(),
                     Path(app_folder_name).joinpath(path.relative_to(working_dir_path)),
                 )
-    if should_remove_dir is not None:
-        # remove gui folder if it was rendered
-        remove_dir(should_remove_dir)
     return archive_path
 
 
@@ -280,8 +276,8 @@ def do_release(
         files = config.get("files", None)
         if files is not None:
             files = files.copy()
-            for file_name, file_path in files.items():
-                files[file_name] = file_path
+            for file_path in files.values():
+                repository_file(file_path)
 
         if share:
             try:
