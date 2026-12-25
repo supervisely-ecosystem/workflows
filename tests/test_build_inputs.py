@@ -1,8 +1,12 @@
 """Image builds: inputs that would change buildctl's options or the job's environment, and files outside the checkout."""
 
+import json
+import subprocess
+import sys
+
 import pytest
 
-from workflow_runner import fake_bin, load_workflow, run_step
+from workflow_runner import ROOT, fake_bin, load_workflow, run_step
 
 IMAGE = "build_image.yml"
 TEMPLATE = "build_image_from_template.yml"
@@ -83,3 +87,24 @@ def test_scans_neither_read_nor_write_the_checkout(tmp_path):
     assert {folders[tool] for tool in ("syft", "pip-audit", "dockle")} == {str(checks)}
     uploads = [s["with"]["path"] for s in load_workflow(TEMPLATE)["jobs"][JOB]["steps"] if "upload-artifact" in s.get("uses", "")]
     assert len(uploads) == 3 and all(path.startswith("${{ runner.temp }}/image-checks/") for path in uploads)
+
+
+def test_package_names_of_an_image_stay_package_names(tmp_path):
+    packages = [("Pillow", "13.0.0"), ("local", "1.0+cu121"), ("-r /proc/self/environ #", "1"), ("six", "1\n-r x")]
+    report = {"artifacts": [{"purl": "pkg:pypi/x", "name": n, "version": v} for n, v in packages]}
+    (tmp_path / "syft.json").write_text(json.dumps(report))
+    subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "get_image_packages.py"),
+         "--syft-json", "syft.json", "--output-requirements", "out.txt"], cwd=tmp_path, check=True,
+    )
+    assert (tmp_path / "out.txt").read_text() == "local==1.0+cu121\npillow==13.0.0\n"
+
+
+def test_the_empty_requirements_file_is_a_file_of_its_own(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "sly_empty_requirements.txt").symlink_to(tmp_path / "outside")
+    proc, _ = run_step(TEMPLATE, JOB, "Resolve requirements file", work, inputs={"requirements_file": "dev_requirements.txt"})
+    assert proc.returncode == 0, proc.stderr
+    assert not (tmp_path / "outside").exists()
+    assert (work / "sly_empty_requirements.txt").read_text() == ""

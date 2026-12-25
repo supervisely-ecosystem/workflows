@@ -1,6 +1,11 @@
 import argparse
 import json
+import re
 from pathlib import Path
+
+
+PACKAGE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+PACKAGE_VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+!-]*")
 
 
 def main() -> int:
@@ -31,6 +36,10 @@ def main() -> int:
         name = artifact.get("name")
         version = artifact.get("version")
         if not name or not version:
+            continue
+        # each becomes a line of a requirements file, where another start is an option
+        if not PACKAGE_NAME.fullmatch(name) or not PACKAGE_VERSION.fullmatch(version):
+            print(f"Skipped a package that is not one: {name!r} {version!r}")
             continue
         if purl.startswith("pkg:pypi/"):
             packages[name.lower()] = version

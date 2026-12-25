@@ -343,6 +343,7 @@ jobs:
             # no requirements at all: build the base image with nothing added
             # instead of failing (Supervisely-Release needs this job)
             RESOLVED_REQ_FILE="sly_empty_requirements.txt"
+            rm -f "$RESOLVED_REQ_FILE" # it may be committed as a link
             : > "$RESOLVED_REQ_FILE"
             echo "No requirements file found ('$REQUESTED_REQ_FILE', 'requirements.txt'); using an empty one."
           fi
