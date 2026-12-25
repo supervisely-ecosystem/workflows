@@ -92,6 +92,8 @@ def run_variant(tmp_path, workflow_root, step, inputs, secrets):
         fake_bin_dir=bin_dir, workflow_root=workflow_root,
     )
     argv = log.read_text().replace(str(work), "<WS>") if log.exists() else ""
+    # the scanned archive moved out of the checkout since
+    argv = argv.replace("<WS>/_runner_temp/image-checks/image.tar", "image.tar")
     return proc.returncode, proc.stdout.replace(str(work), "<WS>"), exported, argv
 
 

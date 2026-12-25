@@ -59,6 +59,22 @@ jobs:
       IN_COMPRESSION: ${{ inputs.compression }}
       IN_COMPRESSION_LEVEL: ${{ inputs.compression_level }}
     steps:
+      # They go into GITHUB_ENV (one line each) and into buildctl's options (a comma or a space
+      # there starts another option).
+      - name: Check inputs
+        run: |
+          check() {
+            if [ -n "$2" ] && ! [[ "$2" =~ $3 ]]; then
+              echo "$1 has characters it can't have here." >&2
+              exit 1
+            fi
+          }
+          tag='^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$'
+          path='^[A-Za-z0-9._/+-]+$'
+          check tag_version "$IN_TAG_VERSION" "$tag"
+          check image_name "$IN_IMAGE_NAME" '^(supervisely/)?[A-Za-z0-9][A-Za-z0-9._-]*$'
+          check dockerfile_path "$IN_DOCKERFILE_PATH" "$path"
+
       - name: Info
         run: |
           IMAGE_NAME="$IN_IMAGE_NAME"
@@ -121,6 +137,10 @@ jobs:
 
       - name: Get SDK version
         run: |
+          if [[ "$(realpath -- "$IN_DOCKERFILE_PATH")" != "$(realpath -- "$GITHUB_WORKSPACE")"/* ]]; then
+            echo "The Dockerfile '$IN_DOCKERFILE_PATH' is not a file of this repository." >&2
+            exit 1
+          fi
           if [ -n "$IN_SDK_VERSION" ]; then
             sed -i.bak -E '/LABEL (python_sdk_version|python-sdk-version|supervisely-sdk-version|supervisely_sdk_version)=/d' "$IN_DOCKERFILE_PATH"
             # leading newline: a Dockerfile without a trailing newline would otherwise

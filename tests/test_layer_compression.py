@@ -77,6 +77,9 @@ def base_root(tmp_path_factory):
         (root / ".github" / "workflows" / wf).write_text(show.stdout)
     return root
 
+# where the scanned archive is; the versions these tests compare with had it in the checkout
+ARCHIVE = "<WS>/_runner_temp/image-checks/image.tar"
+
 
 def run(work, wf, step, inputs, env, secrets=None, workflow_root=ROOT):
     """Run `step` (after "Prepare layer compression", which the base commit does not have) with
@@ -96,7 +99,7 @@ def run(work, wf, step, inputs, env, secrets=None, workflow_root=ROOT):
             return proc.returncode, ""
         env.update(exported)
     proc, _ = run_step(wf, JOB, step, work, inputs=inputs, env=env, **common)
-    argv = log.read_text().replace(str(work), "<WS>") if log.exists() else ""
+    argv = log.read_text().replace(str(work), "<WS>").replace(ARCHIVE, "image.tar") if log.exists() else ""
     return proc.returncode, argv
 
 
