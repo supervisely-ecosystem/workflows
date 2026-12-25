@@ -445,7 +445,7 @@ jobs:
             --output-requirements audit_logs/image_python_requirements.txt
 
           if [ -s audit_logs/image_python_requirements.txt ]; then
-            python3 -m pip_audit \
+            pip-audit \
               -r audit_logs/image_python_requirements.txt \
               --no-deps \
               --disable-pip \

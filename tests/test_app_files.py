@@ -1,8 +1,15 @@
 """What a release takes from an app: files of its repository, and a GUI that is committed."""
 
+import json
+import os
+import subprocess
+import sys
 import tarfile
+from pathlib import Path
 
 import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_client_side_app_with_a_committed_gui_is_archived(release_module, make_repo):
@@ -53,3 +60,27 @@ def test_paths_in_the_config_stay_in_the_repository(release_module, make_repo, m
     assert not result["Success"] and "outside the repository" in result["Message"] and not uploads
     with pytest.raises(ValueError, match="outside the repository"):
         release_module.get_modal_template({"modal_template": path})
+
+
+@pytest.mark.parametrize(
+    "framework, models, accepted",
+    [
+        ("YOLO", "models/models.json", True),
+        ("YOLO\nEXTRA=1", "models/models.json", False),
+        ("YOLO", "models.json\nEXTRA=1", False),
+        ("YOLO", "../models.json", False),
+    ],
+)
+def test_models_inputs_from_the_config(tmp_path, framework, models, accepted):
+    repo = tmp_path / "app"
+    (repo / "train").mkdir(parents=True)
+    config = {"framework": {"name": framework}, "files": {"models": models}}
+    (repo / "train" / "config.json").write_text(json.dumps(config))
+    github_env = tmp_path / "github_env"
+    github_env.touch()
+    env = {k: v for k, v in os.environ.items() if k not in ("FRAMEWORK", "MODELS_PATH")}
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "get_inputs.py")], cwd=repo, env={**env, "GITHUB_ENV": str(github_env)}
+    )
+    assert (result.returncode == 0) is accepted
+    assert github_env.read_text() == (f"FRAMEWORK={framework}\nMODELS_PATH={models}\n" if accepted else "")
