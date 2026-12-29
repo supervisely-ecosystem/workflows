@@ -66,7 +66,7 @@ def test_missing_or_empty_fix_versions_is_unfixed(tmp_path, fix_versions):
     assert check(tmp_path, report).returncode == 0
 
 
-@pytest.mark.parametrize("report", [CLEAN, {"dependencies": []}, "[]"])
+@pytest.mark.parametrize("report", [CLEAN, {"dependencies": []}])
 def test_clean_or_empty_report_passes(tmp_path, report):
     assert check(tmp_path, report).returncode == 0
 
@@ -74,6 +74,16 @@ def test_clean_or_empty_report_passes(tmp_path, report):
 def test_skipped_dependency_without_vulns_passes(tmp_path):
     report = {"dependencies": [{"name": "torch", "skip_reason": "not on PyPI"}]}
     assert check(tmp_path, report).returncode == 0
+
+
+@pytest.mark.parametrize(
+    "report",
+    ["[]", {}, {"dependencies": None}, {"dependencies": {}}, {"dependencies": ["torch"]},
+     {"dependencies": [{"name": "torch", "version": "2.0", "vulns": {}}]}, "null", "3"],
+)
+def test_report_of_unexpected_shape_fails(tmp_path, report):
+    proc = check(tmp_path, report)
+    assert proc.returncode == 1 and "unexpected shape" in proc.stdout
 
 
 @pytest.mark.parametrize("report", ["", "not json", '{"dependencies": ['])

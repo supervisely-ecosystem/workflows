@@ -26,9 +26,16 @@ def main() -> int:
     except (OSError, ValueError) as exc:
         print(f"pip-audit did not produce a readable JSON report: {exc}")
         return 1
-    if not isinstance(report, dict):
-        # get_image_packages found no Python packages and the step wrote "[]"
-        return 0
+    # pip-audit --format json always writes {"dependencies": [...]}, also when the list is empty.
+    # The step writes "[]" without calling this script when the image has no Python packages,
+    # so any other shape is a broken report, not a clean one.
+    deps = report.get("dependencies") if isinstance(report, dict) else None
+    if not isinstance(deps, list) or not all(isinstance(dep, dict) for dep in deps):
+        print("pip-audit report has an unexpected shape: expected a list of dependencies.")
+        return 1
+    if any("vulns" in dep and not isinstance(dep["vulns"], list) for dep in deps):
+        print("pip-audit report has an unexpected shape: vulns must be a list.")
+        return 1
 
     fixable, unfixed = split_vulns(report)
     for name, version, vuln in unfixed:

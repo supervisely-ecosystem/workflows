@@ -77,13 +77,15 @@ def test_scans_neither_read_nor_write_the_checkout(tmp_path):
     (work / "workflow" / "scripts" / "check_pip_audit.py").write_text((ROOT / "scripts" / "check_pip_audit.py").read_text())
     log = tmp_path / "folders"
     for tool in ("buildctl", "syft", "pip-audit", "dockle"):
-        fake_bin(tmp_path / "bin", tool, f'echo "{tool} $PWD" >> {log}; echo "[]"\n')
+        # pip-audit's JSON always has a dependencies list; the other tools only need some output
+        out = '{"dependencies": []}' if tool == "pip-audit" else "[]"
+        fake_bin(tmp_path / "bin", tool, f"echo \"{tool} $PWD\" >> {log}; echo '{out}'\n")
     env = {"IMAGE_NAME": "supervisely/my-app", "IMAGE_NAME_SAFE": "my-app", "TAG_VERSION": "1"}
     for step in ("Build image archive for checks", "pip-audit scan", "Dockle scan on archive", "Generate SBOM (SPDX JSON)"):
         proc, _ = run_step(TEMPLATE, JOB, step, work, env=env, fake_bin_dir=tmp_path / "bin")
         assert proc.returncode == 0, proc.stderr
     checks = work / "_runner_temp" / "image-checks"
-    assert (checks / "pip_audit.json").read_text() == "[]\n"
+    assert json.loads((checks / "pip_audit.json").read_text()) == {"dependencies": []}
     assert not outside.exists()
     folders = dict(line.split(" ", 1) for line in log.read_text().splitlines())
     assert {folders[tool] for tool in ("syft", "pip-audit", "dockle")} == {str(checks)}
