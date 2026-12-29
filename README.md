@@ -55,6 +55,7 @@ SUBAPP_PATHS: "__ROOT_APP__"
 To enable branch app releases you need to add `.github/workflows/release_branch.yml` file into your app repository
 (copy `templates/release_branch.yml`, or `templates/build_release_branch.yml` to build a test image first).
 Each time there is a push to a branch, a new release with release version and release name equal to the branch name will be created.
+A push to a branch named `agent/...` is the exception: agents of the support dashboard push there, and nothing is released or built from it on our runners.
 Optional behavior: set `BUILD_TEST_IMAGE_ON_RELEASE: "true"` to build a test image before the branch release.
 The image tag is `test-<first 8 hex of sha256>` of the files in `TEST_IMAGE_FILES` (concatenated, missing files skipped),
 and `config.json` must name exactly `supervisely/<repo>:test-<hash>`; on a mismatch the job fails and prints the value
