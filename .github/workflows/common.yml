@@ -76,6 +76,8 @@ permissions:
 
 jobs:
   Supervisely-Release:
+    # The dashboard's agents push to agent/...: the tokens of this runner are never for what they wrote.
+    if: ${{ !(github.event_name == 'push' && startsWith(github.ref_name, 'agent/')) }}
     runs-on: gha-runner-supervisely-ecosystem
     outputs:
       release_models: ${{ steps.release.outputs.release_models }}

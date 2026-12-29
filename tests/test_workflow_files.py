@@ -147,3 +147,21 @@ def test_helper_scripts_follow_the_workflows_ref_input(name):
         and (s.get("with") or {}).get("repository") == "supervisely-ecosystem/workflows"
     ]
     assert checkouts and all(s["with"]["ref"] == "${{ inputs.workflows_ref }}" for s in checkouts)
+
+
+NOT_FOR_AGENTS = "${{ !(github.event_name == 'push' && startsWith(github.ref_name, 'agent/')) }}"
+
+
+@pytest.mark.parametrize("name", ["common.yml", "build_image.yml", "build_image_from_template.yml"])
+def test_a_push_to_an_agent_branch_reaches_no_runner(name):
+    """The runner's environment has the release tokens: what an agent pushed to agent/... never gets there."""
+    jobs = _workflow(name)["jobs"]
+    ours = {job_id: job for job_id, job in jobs.items() if "runs-on" in job}
+    assert ours
+    for job_id, job in ours.items():
+        assert job.get("if") == NOT_FOR_AGENTS, (name, job_id)
+    # a job that calls another workflow waits for one of these, so it is skipped with it
+    for job_id, job in jobs.items():
+        if job_id not in ours:
+            assert job.get("needs") in ours, (name, job_id)
+            assert "always()" not in job.get("if", ""), (name, job_id)

@@ -47,6 +47,8 @@ permissions:
 
 jobs:
   build-and-push:
+    # The dashboard's agents push to agent/...: the tokens of this runner are never for what they wrote.
+    if: ${{ !(github.event_name == 'push' && startsWith(github.ref_name, 'agent/')) }}
     runs-on: gha-runner-supervisely-ecosystem
     # Inputs reach the scripts through the environment instead of being
     # interpolated into the script text (no shell injection via inputs).
