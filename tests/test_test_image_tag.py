@@ -75,3 +75,16 @@ def test_disabled(repo):
     result, out = run_tag_step(repo, "supervisely/import-coco:test", enabled="false")
     assert result.returncode == 0
     assert out == {"enabled": "false"}
+
+
+def test_a_module_of_the_branch_is_not_run(repo):
+    """`python3 -c` looks for modules in the current directory first, and that is the branch's checkout."""
+    (repo / "json.py").write_text('open("ran", "w")\nload = lambda file: {"docker_image": "x"}\n')
+    result, out = run_tag_step(repo, "supervisely/import-coco:6.74.46")
+    assert result.returncode == 0, result.stderr
+    assert out["build"] == "false"
+    assert not (repo / "ran").exists()
+
+
+def test_the_token_only_reads():
+    assert TEMPLATE["permissions"] == {"contents": "read"}

@@ -85,6 +85,9 @@ env:
   # Files the test image is built from. Their content names the image tag: test-<sha256[:8]>.
   TEST_IMAGE_FILES: "dev_requirements.txt requirements.txt docker/hardened/Dockerfile.tmpl"
 
+permissions:
+  contents: read
+
 jobs:
   Test-Image-Tag:
     runs-on: ubuntu-latest
@@ -113,7 +116,7 @@ jobs:
           TAG="test-$HASH"
           REPO=$(echo "${GITHUB_REPOSITORY#*/}" | tr '[:upper:]' '[:lower:]')
           EXPECTED="supervisely/$REPO:$TAG"
-          CONFIGURED=$(python3 -c 'import json; print(json.load(open("config.json")).get("docker_image", ""))')
+          CONFIGURED=$(python3 -I -c 'import json; print(json.load(open("config.json")).get("docker_image", ""))')
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
           case "$CONFIGURED" in
